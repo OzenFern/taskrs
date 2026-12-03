@@ -20,17 +20,17 @@ async fn main() {
 fn seed_tasks() -> Vec<Task> {
     vec![
         Task {
+            id: 0,
+            name: "".to_string(),
+            done: false,
+        },
+        Task {
             id: 1,
             name: "".to_string(),
             done: false,
         },
         Task {
             id: 2,
-            name: "".to_string(),
-            done: false,
-        },
-        Task {
-            id: 3,
             name: "".to_string(),
             done: false,
         },
