@@ -1,12 +1,16 @@
+mod app;
+mod handlers;
 mod models;
+mod routes;
 mod state;
 
+use crate::app::create_router;
 use crate::models::task::Task;
-use axum::{Router, routing::get};
+use crate::state::AppState;
 
 #[tokio::main]
 async fn main() {
-    let app = Router::new().route("/", get(root));
+    let app = create_router(AppState::new(seed_tasks()));
 
     let listen = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
     println!("taskrs running at http://localhost:3000");
@@ -31,8 +35,4 @@ fn seed_tasks() -> Vec<Task> {
             done: false,
         },
     ]
-}
-
-async fn root() -> &'static str {
-    "Hello, from Axum!"
 }
