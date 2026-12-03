@@ -1,5 +1,7 @@
 mod models;
+mod state;
 
+use crate::models::task::Task;
 use axum::{Router, routing::get};
 
 #[tokio::main]
@@ -10,6 +12,25 @@ async fn main() {
     println!("taskrs running at http://localhost:3000");
 
     axum::serve(listen, app).await.unwrap();
+}
+fn seed_tasks() -> Vec<Task> {
+    vec![
+        Task {
+            id: 1,
+            name: "".to_string(),
+            done: false,
+        },
+        Task {
+            id: 2,
+            name: "".to_string(),
+            done: false,
+        },
+        Task {
+            id: 3,
+            name: "".to_string(),
+            done: false,
+        },
+    ]
 }
 
 async fn root() -> &'static str {
