@@ -4,15 +4,21 @@ use crate::state::AppState;
 use axum::{Json, extract::State, http::StatusCode};
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
+use tracing::{error, instrument};
 
+#[instrument]
 pub async fn health_response() -> (StatusCode, Json<String>) {
     (StatusCode::OK, Json("healthy".to_string()))
 }
+
+#[instrument]
 pub async fn live_response() -> Json<HealthResponse> {
     let uptime = START_TIME.get().map(|t| t.elapsed().as_secs()).unwrap_or(0);
 
     Json(HealthResponse::live(uptime))
 }
+
+#[instrument(skip_all)]
 pub async fn ready_response(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
     let start_time = Instant::now();
 
@@ -27,7 +33,7 @@ pub async fn ready_response(State(state): State<AppState>) -> (StatusCode, Json<
     let (code, status, check) = match result {
         Ok(Ok(_)) => (StatusCode::OK, Status::Ready, CheckStatus::Up),
         Ok(Err(e)) => {
-            eprintln!("readiness check failed: {e}");
+            error!("readiness check failed: {e}");
             (
                 StatusCode::SERVICE_UNAVAILABLE,
                 Status::NotReady,
@@ -35,7 +41,7 @@ pub async fn ready_response(State(state): State<AppState>) -> (StatusCode, Json<
             )
         }
         Err(e) => {
-            eprintln!("readiness check timeout: {e}");
+            error!("readiness check timeout: {e}");
             (
                 StatusCode::SERVICE_UNAVAILABLE,
                 Status::NotReady,

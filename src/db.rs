@@ -1,5 +1,7 @@
+use crate::error::AppError;
 use sqlx::{PgPool, migrate, postgres::PgPoolOptions};
-pub async fn init_db() -> Result<PgPool, sqlx::Error> {
+
+pub async fn init_db() -> Result<PgPool, AppError> {
     let url = std::env::var("POSTGRES_URL").expect("POSTGRES_URL must be set");
 
     let pool = PgPoolOptions::new()

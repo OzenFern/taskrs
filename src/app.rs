@@ -1,6 +1,12 @@
 use crate::routes;
 use crate::state::AppState;
 use axum::{Router, routing::get};
+use tower_http::trace::TraceLayer;
+use tracing_appender::{non_blocking, rolling};
+use tracing_subscriber::{
+    EnvFilter, fmt::format::FmtSpan, fmt::layer, layer::SubscriberExt, registry,
+    util::SubscriberInitExt,
+};
 
 pub fn create_router(state: AppState) -> Router {
     Router::new()
@@ -8,4 +14,32 @@ pub fn create_router(state: AppState) -> Router {
         .nest("/health", routes::health::routes())
         .nest("/tasks", routes::tasks::routes())
         .with_state(state)
+        .layer(TraceLayer::new_for_http())
+}
+
+pub fn init_tracing() -> non_blocking::WorkerGuard {
+    let file_appender = rolling::daily("logs", "app.jsonl");
+    let (file_writer, guard) = non_blocking(file_appender);
+
+    let terminal_layer = layer()
+        .with_line_number(false)
+        .with_file(false)
+        .with_target(false)
+        .with_span_events(FmtSpan::NEW | FmtSpan::CLOSE);
+
+    let file_layer = layer()
+        .json()
+        .with_writer(file_writer)
+        .with_ansi(false)
+        .with_span_events(FmtSpan::NEW | FmtSpan::CLOSE);
+
+    registry()
+        .with(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("debug,sqlx=info")),
+        )
+        .with(terminal_layer)
+        .with(file_layer)
+        .init();
+
+    guard
 }

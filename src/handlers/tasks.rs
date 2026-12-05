@@ -4,7 +4,9 @@ use crate::state::AppState;
 use axum::extract::{Json, Path, Query, State};
 use axum::http::StatusCode;
 use sqlx::{AssertSqlSafe, query, query_as, query_scalar};
+use tracing::instrument;
 
+#[instrument]
 fn check_title(title: &str) -> Result<String, AppError> {
     let title = title.trim();
 
@@ -21,6 +23,7 @@ fn check_title(title: &str) -> Result<String, AppError> {
     Ok(title.to_string())
 }
 
+#[instrument(skip(state))]
 pub async fn list_tasks(
     State(state): State<AppState>,
     Query(params): Query<QueryTask>,
@@ -66,6 +69,7 @@ pub async fn list_tasks(
     }))
 }
 
+#[instrument(skip(state))]
 pub async fn create_task(
     State(state): State<AppState>,
     Json(payload): Json<CreateTask>,
@@ -84,6 +88,7 @@ pub async fn create_task(
 
     Ok((StatusCode::CREATED, Json(task)))
 }
+#[instrument(skip(state))]
 pub async fn get_task(
     State(state): State<AppState>,
     Path(id): Path<i64>,
@@ -100,6 +105,7 @@ pub async fn get_task(
 
     Ok(Json(task))
 }
+#[instrument(skip(state))]
 pub async fn update_task(
     State(state): State<AppState>,
     Path(id): Path<i64>,
@@ -120,6 +126,7 @@ pub async fn update_task(
 
     Ok(Json(task))
 }
+#[instrument(skip(state))]
 pub async fn delete_task(
     State(state): State<AppState>,
     Path(id): Path<i64>,
