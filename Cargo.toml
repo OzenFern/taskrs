@@ -7,3 +7,13 @@ edition = "2024"
 axum = "0.8.9"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
+sqlx = { version = "0.9", default-features = false, features = ["macros", "runtime-tokio", "postgres", "migrate", "tls-rustls", "uuid"] }
+dotenvy = "0.15"
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+tower-http = { version = "0.7", features = ["trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+axum-extra = { version = "0.12", features = ["cookie"] }
+uuid = { version = "1", features = ["v4"] }
+time = "0.3"

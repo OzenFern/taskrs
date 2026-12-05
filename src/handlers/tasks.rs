@@ -1,102 +1,136 @@
+use crate::error::AppError;
 use crate::models::task::{CreateTask, Page, QueryTask, Task, UpdateTask};
 use crate::state::AppState;
 use axum::extract::{Json, Path, Query, State};
 use axum::http::StatusCode;
-use std::sync::atomic::Ordering;
+use sqlx::{AssertSqlSafe, query, query_as, query_scalar};
+
+fn check_title(title: &str) -> Result<String, AppError> {
+    let title = title.trim();
+
+    if title.is_empty() {
+        return Err(AppError::BadRequest("title is required".into()));
+    }
+
+    if title.chars().count() > 255 {
+        return Err(AppError::BadRequest(
+            "title must be at the most 255 chars long".into(),
+        ));
+    }
+
+    Ok(title.to_string())
+}
 
 pub async fn list_tasks(
     State(state): State<AppState>,
     Query(params): Query<QueryTask>,
-) -> Json<Page> {
-    let tasks = state.tasks.lock().unwrap();
-
+) -> Result<Json<Page>, AppError> {
     let limit = params.limit.unwrap_or(50).clamp(1, 100);
     let current_page = params.page.unwrap_or(1).max(1);
     let offset = current_page.saturating_sub(1) * limit;
+    let sort = if params.descending.unwrap_or(false) {
+        "ASC"
+    } else {
+        "DESC"
+    };
 
-    let filtered: Vec<&Task> = tasks
-        .iter()
-        .filter(|task| params.done.is_none_or(|d| task.done == d))
-        .collect();
+    let sql = format!(
+        "
+        SELECT id, name, done FROM user_tasks
+        WHERE ($1::BOOLEAN IS NULL OR done = $1)
+        ORDER BY id {sort}
+        LIMIT $2
+        OFFSET $3"
+    );
 
-    let total_pages = filtered.len().div_ceil(limit);
+    let (tasks, total) = tokio::try_join!(
+        query_as::<_, Task>(AssertSqlSafe(sql))
+            .bind(params.done)
+            .bind(limit as i64)
+            .bind(offset as i64)
+            .fetch_all(&state.db),
+        query_scalar::<_, i64>(
+            "
+        SELECT COUNT(*) FROM user_tasks
+        WHERE ($1::BOOLEAN IS NULL OR done = $1)"
+        )
+        .bind(params.done)
+        .fetch_one(&state.db)
+    )?;
 
-    let items: Vec<Task> = filtered
-        .into_iter()
-        .skip(offset)
-        .take(limit)
-        .cloned()
-        .collect();
-
-    Json(Page {
-        total_pages,
+    Ok(Json(Page {
+        total_pages: total,
         limit,
         current_page,
-        items,
-    })
+        items: tasks,
+    }))
 }
 
 pub async fn create_task(
     State(state): State<AppState>,
     Json(payload): Json<CreateTask>,
-) -> (StatusCode, Json<Task>) {
-    let next_id = state.next_id.fetch_add(1, Ordering::Relaxed);
+) -> Result<(StatusCode, Json<Task>), AppError> {
+    let title = check_title(&payload.name)?;
 
-    let task = Task {
-        id: next_id,
-        name: payload.name,
-        done: false,
-    };
+    let task = query_as::<_, Task>(
+        "
+        INSERT INTO user_tasks (name)
+        VALUES ($1)
+        RETURNING id, name, done",
+    )
+    .bind(title)
+    .fetch_one(&state.db)
+    .await?;
 
-    state.tasks.lock().unwrap().push(task.clone());
-
-    (StatusCode::CREATED, Json(task))
+    Ok((StatusCode::CREATED, Json(task)))
 }
 pub async fn get_task(
     State(state): State<AppState>,
-    Path(id): Path<u32>,
-) -> Result<Json<Task>, StatusCode> {
-    let tasks = state.tasks.lock().unwrap();
+    Path(id): Path<i64>,
+) -> Result<Json<Task>, AppError> {
+    let task = query_as::<_, Task>(
+        "
+        SELECT id, name, done
+        FROM user_tasks
+        WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
 
-    tasks
-        .iter()
-        .find(|task| task.id == id)
-        .cloned()
-        .map(Json)
-        .ok_or(StatusCode::NOT_FOUND)
+    Ok(Json(task))
 }
 pub async fn update_task(
     State(state): State<AppState>,
-    Path(id): Path<u32>,
+    Path(id): Path<i64>,
     Json(payload): Json<UpdateTask>,
-) -> Result<Json<Task>, StatusCode> {
-    let mut tasks = state.tasks.lock().unwrap();
+) -> Result<Json<Task>, AppError> {
+    let title = payload.name.as_deref().map(check_title).transpose()?;
+    let task = query_as::<_, Task>(
+        "
+        UPDATE user_tasks SET
+        name = COALESCE($1, name), done = COALESCE($2, done)
+        WHERE id = $3 RETURNING id, name, done",
+    )
+    .bind(title)
+    .bind(payload.done)
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
 
-    let task = tasks
-        .iter_mut()
-        .find(|task| task.id == id)
-        .ok_or(StatusCode::NOT_FOUND)?;
-
-    if let Some(name) = payload.name {
-        task.name = name;
-    }
-
-    if let Some(done) = payload.done {
-        task.done = done;
-    }
-
-    Ok(Json(task.clone()))
+    Ok(Json(task))
 }
-pub async fn delete_task(State(state): State<AppState>, Path(id): Path<u32>) -> StatusCode {
-    let mut tasks = state.tasks.lock().unwrap();
-
-    let len_before = tasks.len();
-
-    tasks.retain(|task| task.id != id);
-
-    if len_before > tasks.len() {
-        StatusCode::NO_CONTENT
-    } else {
-        StatusCode::NOT_FOUND
+pub async fn delete_task(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, AppError> {
+    match query("DELETE FROM user_tasks WHERE id = $1")
+        .bind(id)
+        .execute(&state.db)
+        .await?
+        .rows_affected()
+    {
+        1 => Ok(StatusCode::NO_CONTENT),
+        _ => Err(AppError::NotFound),
     }
 }
