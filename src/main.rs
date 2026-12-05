@@ -35,7 +35,6 @@ async fn main() {
         .await
         .unwrap();
 }
-// TODO: Implement graceful shutdown
 async fn shutdown_signal() {
     let ctrl_c = async {
         signal::ctrl_c()
