@@ -1,5 +1,5 @@
 use crate::middlewares::metadata::{api_metrics_logger, request_metadata};
-use crate::routes;
+use crate::routes::{auth, health, tasks};
 use crate::state::{ApiMetrics, AppState};
 use axum::{Router, middleware, routing::get};
 use tower_http::trace::TraceLayer;
@@ -12,8 +12,9 @@ use tracing_subscriber::{
 pub fn create_router(state: AppState) -> Router {
     Router::new()
         .route("/", get(|| async { "Welcome to taskrs, written in Rust." }))
-        .nest("/health", routes::health::routes())
-        .nest("/tasks", routes::tasks::routes())
+        .nest("/health", health::routes())
+        .nest("/tasks", tasks::routes())
+        .nest("/auth", auth::routes())
         .with_state(state.clone())
         .layer(middleware::from_fn(request_metadata))
         .layer(middleware::from_fn_with_state(

@@ -1,4 +1,5 @@
 mod app;
+pub mod auth;
 mod db;
 mod error;
 mod handlers;
