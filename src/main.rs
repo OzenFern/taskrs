@@ -2,6 +2,7 @@ mod app;
 mod db;
 mod error;
 mod handlers;
+mod middlewares;
 mod models;
 mod routes;
 mod state;
