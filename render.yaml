@@ -26,4 +26,3 @@ services:
         value: "true" # HTTPS-only session cookies on Render
       - key: RUST_LOG
         value: debug,sqlx=info
-    ipAllowList: [ ]
