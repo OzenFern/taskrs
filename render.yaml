@@ -5,6 +5,7 @@ databases:
   - name: taskrs-db
     databaseName: taskrs
     user: taskrs
+    region: singapore
     plan: free
     postgresMajorVersion: "19"
 
