@@ -7,6 +7,7 @@ use time::Duration;
 use tower_http::trace::TraceLayer;
 use tower_sessions::cookie::SameSite;
 use tower_sessions::{Expiry, SessionManagerLayer};
+use tracing_appender::rolling::Rotation;
 use tracing_appender::{non_blocking, rolling};
 use tracing_subscriber::{
     EnvFilter, fmt::format::FmtSpan, fmt::layer, layer::SubscriberExt, registry,
@@ -37,7 +38,14 @@ pub fn create_router(state: AppState) -> Router {
 }
 
 pub fn init_tracing() -> non_blocking::WorkerGuard {
-    let file_appender = rolling::daily("logs", "app.jsonl");
+    let file_appender = rolling::RollingFileAppender::builder()
+        .rotation(Rotation::DAILY)
+        .filename_prefix("app")
+        .filename_suffix("jsonl")
+        .max_log_files(7)
+        .build("./logs")
+        .expect("RollingFileAppender failed to build");
+
     let (file_writer, guard) = non_blocking(file_appender);
 
     let terminal_layer = layer()
