@@ -54,8 +54,11 @@ async fn main() {
 
     debug!("Router created");
 
-    let listen = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
-    info!("taskrs running at http://localhost:3000");
+    let port = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
+    let listen = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
+        .await
+        .unwrap();
+    info!("taskrs running at http://localhost:{port}");
 
     if let Err(e) = axum::serve(listen, app)
         .with_graceful_shutdown(shutdown_signal())
@@ -76,7 +79,7 @@ async fn shutdown_signal() {
 
     #[cfg(unix)]
     let terminate = async {
-        signal::unix::signal(SignalKind::terminate().expect("termination signal not supported"))
+        signal::unix::signal(SignalKind::terminate())
             .expect("failed to install SIGTERM handler")
             .recv()
             .await;

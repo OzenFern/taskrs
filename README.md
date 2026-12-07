@@ -45,6 +45,31 @@ cargo run
 
 The API listens on `http://localhost:3000`. Migrations run automatically on startup via `sqlx::migrate!()`.
 
+### Run everything with Docker
+
+`docker-compose.yml` now includes an `app` service that builds the `Dockerfile`
+and waits for Postgres to be healthy before starting:
+
+```sh
+docker compose up -d --build
+```
+
+This starts both `taskrs-postgres` and `taskrs-app`. The app container gets its
+`POSTGRES_URL` automatically (pointing at the `postgres` service inside the
+compose network — no `localhost`), and is published on `${APP_PORT:-3000}`.
+
+Other useful commands:
+
+```sh
+docker compose logs -f app      # follow app logs
+docker compose down             # stop everything (data persists in the volume)
+docker compose down -v          # stop and delete the database volume
+docker build -t taskrs .        # build the image only
+```
+
+The image is multi-stage (`rust:bookworm` builder → `debian:bookworm-slim`
+runtime), runs as a non-root user, and has migrations embedded at compile time.
+
 ## Configuration
 
 See `.env.example`:
@@ -55,6 +80,8 @@ See `.env.example`:
 | `POSTGRES_PORT`                                       | Postgres port (default 5432)                                             |
 | `POSTGRES_URL`                                        | Full connection URL used by the app                                      |
 | `SECURE`                                              | Set to `true` in production so the session cookie gets the `Secure` flag |
+| `APP_PORT`                                            | Host port the app is published on (compose only, default 3000)           |
+| `RUST_LOG`                                            | `tracing` filter, e.g. `debug,sqlx=info` (compose only)                  |
 
 ## API overview
 
@@ -125,7 +152,9 @@ src/
 ├── error.rs         # AppError → HTTP response mapping
 ├── db.rs            # DB init + migrations
 └── state.rs         # AppState, ApiMetrics
-migrations/          # sqlx migrations
-docker-compose.yml   # local Postgres
-requests.http         # API examples (JetBrains Http Client)
+migrations/          # sqlx migrations (embedded into the binary at build time)
+Dockerfile           # multi-stage production image
+.dockerignore        # files excluded from the Docker build context
+docker-compose.yml   # postgres + app services
+requests.http        # API examples (JetBrains Http Client)
 ```

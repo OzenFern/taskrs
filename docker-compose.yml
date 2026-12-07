@@ -2,11 +2,11 @@ services:
   postgres:
     image: postgres:19
     restart: unless-stopped
-    container_name: taskrs
+    container_name: taskrs-postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in env}
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD?set POSTGRES_PASSWORD in env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -17,6 +17,20 @@ services:
       timeout: 3s
       retries: 10
       start_period: 10s
+
+  app:
+    build: .
+    restart: unless-stopped
+    container_name: taskrs-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      SECURE: ${SECURE:-false}
+      RUST_LOG: ${RUST_LOG:-debug,sqlx=info}
+    ports:
+      - "${APP_PORT:-3000}:3000"
 
 volumes:
   postgres_data:

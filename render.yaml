@@ -1,0 +1,29 @@
+# Render Blueprint — deploys taskrs (web) + Postgres
+# Docs: https://render.com/docs/blueprint-spec
+
+databases:
+  - name: taskrs-db
+    databaseName: taskrs
+    user: taskrs
+    plan: free
+    postgresMajorVersion: "19"
+
+services:
+  - type: web
+    name: taskrs
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    envVars:
+      - key: POSTGRES_URL
+        fromDatabase:
+          name: taskrs-db
+          property: connectionString
+      - key: SECURE
+        value: "true" # HTTPS-only session cookies on Render
+      - key: RUST_LOG
+        value: debug,sqlx=info
+    ipAllowList: [ ]

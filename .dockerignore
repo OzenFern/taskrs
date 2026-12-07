@@ -1,0 +1,15 @@
+/target
+**/*.rs.bk
+.git
+.gitignore
+.idea
+.vscode
+.env
+.env.*
+!.env.example
+logs
+Dockerfile
+docker-compose.yml
+.dockerignore
+README.md
+requests.http

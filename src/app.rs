@@ -2,10 +2,10 @@ use crate::middlewares::metadata::{api_metrics_logger, request_metadata};
 use crate::routes::{auth, health, tasks};
 use crate::state::{ApiMetrics, AppState};
 use axum::{Router, middleware, routing::get};
-use axum_extra::extract::cookie::SameSite;
 use dotenvy::var;
 use time::Duration;
 use tower_http::trace::TraceLayer;
+use tower_sessions::cookie::SameSite;
 use tower_sessions::{Expiry, SessionManagerLayer};
 use tracing_appender::{non_blocking, rolling};
 use tracing_subscriber::{
