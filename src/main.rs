@@ -15,7 +15,10 @@ use std::sync::OnceLock;
 use tokio::{select, signal, spawn, time::Instant};
 use tower_sessions::ExpiredDeletion;
 use tower_sessions_sqlx_store::PostgresStore;
-use tracing::{debug, info};
+use tracing::{debug, error, info};
+
+#[cfg(unix)]
+use tokio::signal::unix::SignalKind;
 
 static START_TIME: OnceLock<Instant> = OnceLock::new();
 
@@ -39,7 +42,7 @@ async fn main() {
 
     debug!("Session store migrated");
 
-    let _deletion_task = spawn(
+    let deletion_task = spawn(
         session_store
             .clone()
             .continuously_delete_expired(tokio::time::Duration::from_mins(1)),
@@ -54,10 +57,15 @@ async fn main() {
     let listen = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
     info!("taskrs running at http://localhost:3000");
 
-    axum::serve(listen, app)
+    if let Err(e) = axum::serve(listen, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
-        .unwrap();
+    {
+        error!("server error: {e}");
+    }
+
+    deletion_task.abort();
+    info!("shutdown complete");
 }
 async fn shutdown_signal() {
     let ctrl_c = async {
@@ -67,11 +75,12 @@ async fn shutdown_signal() {
     };
 
     #[cfg(unix)]
-    let terminate = tokio::signal::unix::signal(
-        SignalKind::terminate().expect("termination signal not supported"),
-    )
-    .recv()
-    .await;
+    let terminate = async {
+        signal::unix::signal(SignalKind::terminate().expect("termination signal not supported"))
+            .expect("failed to install SIGTERM handler")
+            .recv()
+            .await;
+    };
 
     #[cfg(not(unix))]
     let terminate = std::future::pending::<()>();
