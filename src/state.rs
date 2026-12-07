@@ -1,10 +1,12 @@
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
+use tower_sessions_sqlx_store::PostgresStore;
 
 #[derive(Debug, Clone)]
 pub struct AppState {
     pub db: PgPool,
+    pub session_store: PostgresStore,
 }
 
 #[derive(Debug, Clone)]

@@ -1,9 +1,11 @@
 use argon2::password_hash;
+use argon2::password_hash::phc;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, http::StatusCode};
 use serde_json::json;
 use sqlx::migrate::MigrateError;
 use tokio::task;
+use tower_sessions::session;
 use tracing::error;
 
 #[derive(Debug)]
@@ -14,7 +16,9 @@ pub enum AppError {
     Database(sqlx::Error),
     Migrate(MigrateError),
     Argon2PasswordHash(password_hash::Error),
+    Argon2PhcPasswordHash(phc::Error),
     TokioJoinError(task::JoinError),
+    TowerSession(session::Error),
 }
 
 // How to convert `?` in sqlx::Error into AppError
@@ -49,6 +53,18 @@ impl From<task::JoinError> for AppError {
     }
 }
 
+impl From<phc::Error> for AppError {
+    fn from(err: phc::Error) -> Self {
+        AppError::Argon2PhcPasswordHash(err)
+    }
+}
+
+impl From<session::Error> for AppError {
+    fn from(err: session::Error) -> Self {
+        AppError::TowerSession(err)
+    }
+}
+
 // How to convert AppError into http response
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
@@ -77,8 +93,22 @@ impl IntoResponse for AppError {
                     "Internal Server Error".to_string(),
                 )
             }
+            Self::Argon2PhcPasswordHash(e) => {
+                error!("Argon2 PHC Password Hashing Error {e}");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Internal Server Error".to_string(),
+                )
+            }
             Self::TokioJoinError(e) => {
                 error!("Tokio JoinError {e}");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Internal Server Error".to_string(),
+                )
+            }
+            Self::TowerSession(e) => {
+                error!("Tower Session Error {e}");
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "Internal Server Error".to_string(),

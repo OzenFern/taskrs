@@ -1,6 +1,8 @@
 use crate::error::AppError;
+use crate::models::auth::CurrentUser;
 use crate::models::task::{CreateTask, Page, QueryTask, Task, UpdateTask};
 use crate::state::AppState;
+use axum::Extension;
 use axum::extract::{Json, Path, Query, State};
 use axum::http::StatusCode;
 use sqlx::{AssertSqlSafe, query, query_as, query_scalar};
@@ -25,6 +27,7 @@ fn check_title(title: &str) -> Result<String, AppError> {
 
 #[instrument(skip(state))]
 pub async fn list_tasks(
+    Extension(current_user): Extension<CurrentUser>,
     State(state): State<AppState>,
     Query(params): Query<QueryTask>,
 ) -> Result<Json<Page>, AppError> {
@@ -40,15 +43,16 @@ pub async fn list_tasks(
     let sql = format!(
         "
         SELECT id, name, done FROM user_tasks
-        WHERE ($1::BOOLEAN IS NULL OR done = $1)
+        WHERE ($1::BOOLEAN IS NULL OR done = $1) AND user_id = $2
         ORDER BY id {sort}
-        LIMIT $2
-        OFFSET $3"
+        LIMIT $3
+        OFFSET $4"
     );
 
     let (tasks, total) = tokio::try_join!(
         query_as::<_, Task>(AssertSqlSafe(sql))
             .bind(params.done)
+            .bind(current_user.id)
             .bind(limit as i64)
             .bind(offset as i64)
             .fetch_all(&state.db),
@@ -71,6 +75,7 @@ pub async fn list_tasks(
 
 #[instrument(skip(state))]
 pub async fn create_task(
+    Extension(current_user): Extension<CurrentUser>,
     State(state): State<AppState>,
     Json(payload): Json<CreateTask>,
 ) -> Result<(StatusCode, Json<Task>), AppError> {
@@ -78,11 +83,12 @@ pub async fn create_task(
 
     let task = query_as::<_, Task>(
         "
-        INSERT INTO user_tasks (name)
-        VALUES ($1)
+        INSERT INTO user_tasks (name, user_id)
+        VALUES ($1, $2)
         RETURNING id, name, done",
     )
     .bind(title)
+    .bind(current_user.id)
     .fetch_one(&state.db)
     .await?;
 
@@ -90,6 +96,7 @@ pub async fn create_task(
 }
 #[instrument(skip(state))]
 pub async fn get_task(
+    Extension(current_user): Extension<CurrentUser>,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<Task>, AppError> {
@@ -97,9 +104,10 @@ pub async fn get_task(
         "
         SELECT id, name, done
         FROM user_tasks
-        WHERE id = $1",
+        WHERE id = $1 AND user_id = $2",
     )
     .bind(id)
+    .bind(current_user.id)
     .fetch_one(&state.db)
     .await?;
 
@@ -107,6 +115,7 @@ pub async fn get_task(
 }
 #[instrument(skip(state))]
 pub async fn update_task(
+    Extension(current_user): Extension<CurrentUser>,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     Json(payload): Json<UpdateTask>,
@@ -116,11 +125,13 @@ pub async fn update_task(
         "
         UPDATE user_tasks SET
         name = COALESCE($1, name), done = COALESCE($2, done)
-        WHERE id = $3 RETURNING id, name, done",
+        WHERE id = $3 AND user_id = $4
+        RETURNING id, name, done",
     )
     .bind(title)
     .bind(payload.done)
     .bind(id)
+    .bind(current_user.id)
     .fetch_one(&state.db)
     .await?;
 
@@ -128,14 +139,20 @@ pub async fn update_task(
 }
 #[instrument(skip(state))]
 pub async fn delete_task(
+    Extension(current_user): Extension<CurrentUser>,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, AppError> {
-    match query("DELETE FROM user_tasks WHERE id = $1")
-        .bind(id)
-        .execute(&state.db)
-        .await?
-        .rows_affected()
+    match query(
+        "
+    DELETE FROM user_tasks
+    WHERE id = $1 AND user_id = $2",
+    )
+    .bind(id)
+    .bind(current_user.id)
+    .execute(&state.db)
+    .await?
+    .rows_affected()
     {
         1 => Ok(StatusCode::NO_CONTENT),
         _ => Err(AppError::NotFound),

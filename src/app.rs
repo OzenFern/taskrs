@@ -2,7 +2,11 @@ use crate::middlewares::metadata::{api_metrics_logger, request_metadata};
 use crate::routes::{auth, health, tasks};
 use crate::state::{ApiMetrics, AppState};
 use axum::{Router, middleware, routing::get};
+use axum_extra::extract::cookie::SameSite;
+use dotenvy::var;
+use time::Duration;
 use tower_http::trace::TraceLayer;
+use tower_sessions::{Expiry, SessionManagerLayer};
 use tracing_appender::{non_blocking, rolling};
 use tracing_subscriber::{
     EnvFilter, fmt::format::FmtSpan, fmt::layer, layer::SubscriberExt, registry,
@@ -10,12 +14,20 @@ use tracing_subscriber::{
 };
 
 pub fn create_router(state: AppState) -> Router {
+    let session_layer = SessionManagerLayer::new(state.session_store.clone())
+        .with_name("taskrs_session")
+        .with_http_only(true)
+        .with_same_site(SameSite::Lax)
+        .with_secure(var("SECURE").unwrap_or_default() == "true")
+        .with_expiry(Expiry::OnInactivity(Duration::hours(12)));
+
     Router::new()
         .route("/", get(|| async { "Welcome to taskrs, written in Rust." }))
         .nest("/health", health::routes())
         .nest("/tasks", tasks::routes())
         .nest("/auth", auth::routes())
         .with_state(state.clone())
+        .layer(session_layer)
         .layer(middleware::from_fn(request_metadata))
         .layer(middleware::from_fn_with_state(
             ApiMetrics::new(),

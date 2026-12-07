@@ -20,3 +20,5 @@ uuid = { version = "1", features = ["v4", "serde"] }
 time = "0.3"
 argon2 = { version = "0.6", features = ["getrandom"] }
 thiserror = "2.0"
+tower-sessions = "0.15"
+tower-sessions-sqlx-store = { version = "0.16", features = ["postgres"] }

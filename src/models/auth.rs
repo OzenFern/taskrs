@@ -13,3 +13,15 @@ pub struct User {
     pub id: Uuid,
     pub email: String,
 }
+
+#[derive(sqlx::FromRow)]
+pub struct UserCredentials {
+    pub id: Uuid,
+    pub email: String,
+    pub password_hash: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CurrentUser {
+    pub id: Uuid,
+}
