@@ -1,0 +1,154 @@
+# taskrs API requests
+# JetBrains Http Client (RustRover)
+#
+# Prerequisites:
+#   1. Postgres is running (docker compose up -d)
+#   2. The server is running: cargo run  (listens on http://localhost:3000)
+#
+# Auth is cookie-based (tower-sessions). After POST /auth/login or
+# POST /auth/register the `taskrs_session` cookie is stored automatically by
+# the JetBrains HTTP client cookie jar and sent on subsequent /tasks calls.
+
+@baseUrl = http://localhost:3000
+@taskId = 1
+@email = user@example.com
+@password = yourPassword1234   # must be >= 12 chars
+
+##################################################################
+# General
+##################################################################
+
+### GET / — welcome message
+GET {{baseUrl}}/
+Accept: application/json
+
+### GET /health — service status
+GET {{baseUrl}}/health
+Accept: application/json
+
+### GET /health/live — liveness probe (process is up + uptime)
+GET {{baseUrl}}/health/live
+Accept: application/json
+
+### GET /health/ready — readiness probe (checks Postgres connectivity)
+GET {{baseUrl}}/health/ready
+Accept: application/json
+
+##################################################################
+# Auth  —  /auth
+##################################################################
+
+### Register a new user (creates session cookie)
+# 201 { "id": "<uuid>", "email": "user@example.com" }
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### Login (creates session cookie)
+# 200 { "id": "<uuid>", "email": "user@example.com" }
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+##################################################################
+# Tasks  —  /tasks  (requires auth cookie)
+##################################################################
+
+### List tasks — defaults: limit=50, page=1, newest first
+# Response: { "total_pages": <int>, "current_page": 1, "limit": 50, "items": [ { "id": 1, "name": "...", "done": false } ] }
+GET {{baseUrl}}/tasks
+Accept: application/json
+
+### List tasks — only unfinished, oldest first, page 2
+GET {{baseUrl}}/tasks?done=false&descending=true&page=2&limit=10
+Accept: application/json
+
+### List tasks — only finished tasks
+GET {{baseUrl}}/tasks?done=true
+Accept: application/json
+
+### Create a task
+# 201 { "id": 1, "name": "Buy groceries", "done": false }
+POST {{baseUrl}}/tasks
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "Buy groceries"
+}
+
+### Get a single task by id
+GET {{baseUrl}}/tasks/{{taskId}}
+Accept: application/json
+
+### Update a task — rename and/or toggle done (both fields optional)
+PATCH {{baseUrl}}/tasks/{{taskId}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "Buy groceries and cook dinner",
+  "done": true
+}
+
+### Mark a task done (partial update)
+PATCH {{baseUrl}}/tasks/{{taskId}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "done": true
+}
+
+### Delete a task
+# 204 No Content
+DELETE {{baseUrl}}/tasks/{{taskId}}
+Accept: application/json
+
+##################################################################
+# Error examples
+##################################################################
+
+### Unauthenticated request to /tasks -> 401 { "error": "Unauthorized" }
+GET {{baseUrl}}/tasks
+# Hint: clear the HTTP client's cookies before running this
+
+### Invalid login -> 400/404 { "error": "..." }
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "nobody@example.com",
+  "password": "wrongpassword"
+}
+
+### Duplicate registration -> 409 { "error": "Email already registered" }
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### Validation failure -> 400 { "error": "title is required" }
+POST {{baseUrl}}/tasks
+Content-Type: application/json
+
+{
+  "name": "   "
+}
+
+### Missing task -> 404 { "error": "Not Found" }
+GET {{baseUrl}}/tasks/99999
+Accept: application/json
